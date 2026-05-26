@@ -122,6 +122,47 @@ src/
 
 ---
 
+## 認証シーケンス図
+
+```mermaid
+sequenceDiagram
+    actor User as ユーザー
+    participant App as アプリ<br/>(localhost:5173)
+    participant Storage as sessionStorage
+    participant HostedUI as Cognito Hosted UI<br/>(ログイン画面)
+    participant Token as Cognito<br/>トークンエンドポイント
+
+    User->>App: / にアクセス
+    App->>Storage: トークン確認
+    Storage-->>App: なし
+
+    Note over App: PKCEの準備
+    App->>App: verifier 生成（合言葉）
+    App->>App: challenge 生成（ハッシュ済み合言葉）
+    App->>App: state 生成（確認票）
+    App->>Storage: verifier と state を保存
+
+    App->>HostedUI: リダイレクト<br/>（code_challenge, state を送付）
+    HostedUI->>Storage: challengeを記憶
+    User->>HostedUI: メール+PWでログイン
+    HostedUI-->>App: /callback?code=xxx&state=ABC<br/>（引換券を返す）
+
+    Note over App: コールバック処理
+    App->>Storage: state を取得して照合（CSRF確認）
+    App->>Storage: verifier を取得（生の合言葉）
+    App->>Token: POST /oauth2/token<br/>（引換券 + 生の合言葉）
+    Token->>Token: verifierをハッシュ→challengeと照合
+    Token-->>App: IDトークン / アクセストークン
+
+    App->>Storage: トークンを保存
+    App->>App: / へリダイレクト
+    App->>Storage: トークン確認
+    Storage-->>App: あり・期限内
+    App->>User: ホームページ表示<br/>（メール・sub等）
+```
+
+---
+
 ## セキュリティメモ
 
 - **PKCE**: `code_verifier` を `sessionStorage` に保存し、コールバック後に削除します。
